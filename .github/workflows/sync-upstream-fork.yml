@@ -1,0 +1,31 @@
+name: Sync upstream to fork
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.repository == 'cnmbdb/dujiao-next' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fast-forward fork from upstream main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --bare -q mirror.git
+          cd mirror.git
+          git fetch --no-tags https://github.com/dujiao-next/dujiao-next.git refs/heads/main:refs/heads/upstream
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          gh auth setup-git
+          git fetch --no-tags origin refs/heads/fork:refs/heads/current
+          git merge-base --is-ancestor current upstream || {
+            echo "::error::fork has independent commits. Manual review required."
+            exit 1
+          }
+          git push origin refs/heads/upstream:refs/heads/fork
